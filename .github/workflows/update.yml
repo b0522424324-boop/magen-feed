@@ -1,0 +1,38 @@
+name: update-feed
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['rules.json', 'build-feed.mjs', '.github/workflows/update.yml']
+permissions:
+  contents: write
+concurrency:
+  group: update-feed
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Restore the previous feed
+        run: |
+          mkdir -p feed
+          if git fetch --depth 1 origin feed; then
+            git show FETCH_HEAD:feed.json > feed/feed.json || rm -f feed/feed.json
+            git show FETCH_HEAD:domains.bin > feed/domains.bin || rm -f feed/domains.bin
+          fi
+      - run: node build-feed.mjs
+      - name: Publish to the feed branch, without history so the repository stays small
+        run: |
+          cd feed
+          git init -q -b feed
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add feed.json domains.bin
+          git commit -qm "Update feed"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" feed
