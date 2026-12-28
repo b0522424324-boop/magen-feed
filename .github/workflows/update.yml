@@ -15,10 +15,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
       - name: Restore the previous feed
         run: |
           mkdir -p feed
@@ -35,4 +35,11 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add feed.json domains.bin
           git commit -qm "Update feed"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" feed
+          git config http.postBuffer 52428800
+          # An upload is sometimes cut off, so try up to 3 times
+          for i in 1 2 3; do
+            if git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" feed; then exit 0; fi
+            echo "Upload attempt $i failed"
+            if [ "$i" -lt 3 ]; then sleep $((i * 20)); fi
+          done
+          exit 1
